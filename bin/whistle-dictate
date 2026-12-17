@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Ensure GTK4 Layer Shell loads before libwayland
-export LD_PRELOAD="/usr/lib/libgtk4-layer-shell.so${LD_PRELOAD:+:$LD_PRELOAD}"
+# Whistle Dictate - Local voice dictation using Cactus Whistle
 
 # Resolve symlink to real directory
 SOURCE="${BASH_SOURCE[0]}"
@@ -13,4 +12,4 @@ DIR="$(cd -P "$(dirname "$SOURCE")/.." && pwd)"
 
 export PYTHONPATH="$DIR/src${PYTHONPATH:+:$PYTHONPATH}"
 
-exec python3 -m omarchy_dictate.cli "$@"
+exec python3 -m whistle_dictate.cli "$@"

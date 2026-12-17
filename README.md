@@ -1,67 +1,103 @@
-# Linux Voice Dictation (`linux-voice` / `omarchy-dictate`)
+# Whistle Dictate — Local Voice Dictation for Hyprland/Wayland
 
-A real-time, low-latency voice dictation system for Linux and Hyprland / Wayland powered by **Groq Whisper** and **Google Gemini**.
+A lightweight, **zero-GPU**, **zero-cloud** push-to-talk voice-to-text dictation utility for Arch/Omarchy Linux running Wayland + Hyprland.
+
+Powered by **Cactus Compute's Whistle** (16.9 MB CPU-only STT model) — runs entirely locally on your CPU with minimal RAM overhead.
 
 ## Features
 
-- **Blazing Fast Transcription**: Powered by Groq's `whisper-large-v3-turbo` with sub-second turnaround, with full fallback support for Google Gemini.
-- **Smart Text Polisher**: Automatically formats punctuation, capitalization, and paragraph flow, strips hesitation filler words (`um`, `uh`, `like`), and preserves 100% of your multi-sentence dictation using Groq / Gemini LLMs.
-- **Press & Release Hotkey**: Press `SUPER + H` to start listening continuously.
-- **Dedicated Floating Pill Overlay**: A sleek Wayland GTK4 floating pill indicator displaying live status (`󰍬 Listening...`, `󱚟 Polishing...`) that never steals window focus and vanishes before typing.
-- **Full Voice Agent Isolation**: Automatically mutes any running voice assistant daemon (`omarchy-voice`) while dictating so they never conflict or cross-talk.
-- **Enter to Stop & Type**: Pressing `ENTER` stops listening, transcribes verbatim, polishes punctuation/formatting, and types directly into the focused application or text bar.
-- **Normal Enter Isolation**: When voice dictation is not active, the `ENTER` key is 100% untouched and operates normally for all applications.
-- **Escape to Cancel**: Press `ESCAPE` while listening to cancel without typing.
-- **Multi-Sentence Support**: Capable of capturing 10+ sentences or full paragraphs accurately without summarizing.
-- **Clipboard Backup**: Text is automatically copied to the clipboard (`wl-copy`) simultaneously so nothing is ever lost.
+- **Pure Local Processing**: No API keys, no network calls, no cloud dependencies. Your voice never leaves your machine.
+- **Tiny Footprint**: ~17 MB model, runs on CPU (tested on 12th Gen Intel i5, 8 GB RAM).
+- **Toggle Hotkey**: Press `SUPER + H` to start recording, press again to stop and transcribe.
+- **Smart Text Injection**: 
+  - Short text (< 150 chars): direct `wtype` keystrokes for native terminal/editor compatibility
+  - Long text (≥ 150 chars): clipboard + `Ctrl+V` for instant paragraph insertion
+- **Keyword Biasing**: Pre-configured with developer terms (Hyprland, Quickshell, Omarchy, Wayland, GitHub, API, Python, TypeScript, etc.)
+- **Waybar/Quickshell Integration**: State file at `/tmp/whistle_state` (`listening`/`transcribing`/`idle`)
+- **Safety Timeout**: Auto-stops after 30 seconds to prevent accidental long recordings
+- **Stale PID Handling**: Gracefully recovers from crashed/leftover processes
 
 ## Requirements
 
+- Arch Linux / Omarchy (or any Wayland + Hyprland setup)
 - Python 3.10+
-- PipeWire (`pw-record`, `pw-play`)
-- Wayland tools (`wtype`, `wl-clipboard`)
-- `notify-send` (libnotify)
-- API Key: **Groq API Key** (recommended for ultra-fast STT) or **Google Gemini API Key**
+- System packages: `wtype`, `wl-clipboard`, `libnotify` (`notify-send`), `portaudio`
+- PipeWire (standard on Omarchy)
 
 ## Installation
 
-1. Clone and run the installer:
-   ```bash
-   ./install.sh
-   ```
+```bash
+./install.sh
+```
 
-2. Configure your API key in `~/.config/omarchy-dictate/env` (or a local `.env` file):
-   ```bash
-   # Groq API Key (Recommended: Fastest Whisper STT & LLM Polisher)
-   GROQ_API_KEY=gsk_...
-
-   # Google Gemini API Key (Alternative / Fallback)
-   GEMINI_API_KEY=AIzaSy...
-   ```
-
-3. Ensure the Hyprland binding is in `~/.config/hypr/bindings.lua`:
-   ```lua
-   if o.cmd_present("linux-voice") or o.cmd_present("omarchy-dictate") then
-     o.bind("SUPER + H", "Voice dictation", "linux-voice toggle")
-     o.bind("SUPER + h", "Voice dictation", "linux-voice toggle")
-   end
-   ```
-   Then reload Hyprland:
-   ```bash
-   hyprctl reload
-   ```
+The installer will:
+1. Copy source to `~/.local/share/whistle-dictate/`
+2. Create a Python venv with `cactus-compute[mic]`, `sounddevice`, `numpy`, `scipy`
+3. Pre-download the Whistle model (~17 MB) so first use is instant
+4. Add `SUPER + H` keybinding to `~/.config/hypr/bindings.lua`
+5. Create `whistle-dictate` in `~/.local/bin/` and `~/bin/whistle-dictate-toggle`
 
 ## Usage
 
-- **Start / Stop**: Press `SUPER + H` or run `linux-voice toggle`
-- **Stop & Type**: Press `ENTER` while dictating or run `linux-voice stop`
-- **Cancel**: Press `ESCAPE` while dictating or run `linux-voice cancel`
-- **Status**: Run `linux-voice status` (returns `recording` or `idle`)
-- **Emergency Unbind**: Run `linux-voice unbind` to ensure Enter/Escape are completely unbound
+| Action | Key / Command |
+|--------|---------------|
+| **Toggle Recording** | `SUPER + H` (or run `whistle-dictate`) |
+| **Status** | Check `/tmp/whistle_state` (`listening` / `transcribing` / `idle`) |
 
-## Testing
+1. Press `SUPER + H` → "Listening..." notification, state = `listening`
+2. Speak naturally
+3. Press `SUPER + H` again → "Transcribing..." notification, text typed at cursor, state = `idle`
 
-Run unit tests with:
-```bash
-python3 -m unittest discover tests
+## Customization
+
+### Keywords (for better recognition of technical terms)
+
+Edit `CUSTOM_KEYWORDS` in `src/whistle_dictate/config.py`:
+
+```python
+DEFAULT_KEYWORDS = [
+    "Hyprland", "Quickshell", "Omarchy", "Jarvis", "Wayland",
+    "GitHub", "API", "Python", "TypeScript", "Linux",
+    # Add your own terms here
+]
 ```
+
+### Audio Settings
+
+Modify `Config` in `src/whistle_dictate/config.py`:
+- `sample_rate` (default: 16000)
+- `max_duration` (default: 30 seconds)
+- `type_threshold` (default: 150 chars for clipboard fallback)
+
+## Architecture
+
+```
+whistle-dictate (toggle)
+    │
+    ├─► PID lock (/tmp/whistle_dictate.pid)
+    │       ├─ First press: acquire lock, start recording
+    │       └─ Second press: SIGINT to PID, stop & transcribe
+    │
+    ├─► Microphone (sounddevice @ 16kHz mono int16)
+    │       └─ Async chunk queue
+    │
+    ├─► LocalTranscriber (Cactus Whistle)
+    │       ├─ Buffer PCM → temp WAV
+    │       ├─ cactus.transcribe(language="en", keywords=...)
+    │       └─ Clean: strip hallucinations, normalize whitespace
+    │
+    └─► Typer (wtype / wl-copy + Ctrl+V)
+            └─ Injects text into focused window
+```
+
+## Uninstall
+
+```bash
+./uninstall.sh
+```
+
+Removes binaries, share directory, keybinding, and runtime files. Preserves `~/.config/whistle-dictate/`.
+
+## License
+
+MIT — Free for personal and commercial use.

@@ -1,12 +1,33 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "Uninstalling linux-voice..."
+echo "========================================="
+echo "   Uninstalling Whistle Dictate"
+echo "========================================="
 
-rm -rf "$HOME/.local/share/linux-voice"
-rm -f "$HOME/.local/share/omarchy-dictate"
-rm -f "$HOME/.local/bin/linux-voice"
-rm -f "$HOME/.local/bin/omarchy-dictate"
+# Remove binaries
+rm -f "$HOME/.local/bin/whistle-dictate"
+rm -f "$HOME/bin/whistle-dictate/whistle-dictate"
+rm -f "$HOME/bin/whistle-dictate-toggle"
 
-echo "linux-voice uninstalled successfully."
-echo "(Note: ~/.config/omarchy-dictate/env was preserved in case you re-install)"
+# Remove share directory
+rm -rf "$HOME/.local/share/whistle-dictate"
+
+# Remove config directory (preserves any custom keywords if user wants)
+# rm -rf "$HOME/.config/whistle-dictate"
+
+# Remove keybinding from Hyprland
+HYPR_BINDINGS="$HOME/.config/hypr/bindings.lua"
+if [ -f "$HYPR_BINDINGS" ]; then
+  # Remove the whistle-dictate block
+  sed -i '/-- whistle-dictate voice dictation/,/^end$/d' "$HYPR_BINDINGS"
+  if command -v hyprctl >/dev/null 2>&1; then
+    hyprctl reload >/dev/null 2>&1 || true
+  fi
+fi
+
+# Clean up runtime files
+rm -f /tmp/whistle_dictate.pid /tmp/whistle_state
+
+echo "Uninstall complete!"
+echo "========================================="
