@@ -4,21 +4,10 @@
 # omarchy:args=<start|stop|toggle>
 
 WHISTLE="$HOME/.local/bin/whistle-dictate"
-PID_FILE="${XDG_RUNTIME_DIR:-/run/user/$UID}/whistle-dictate/whistle_dictate.pid"
-
-start_background() {
-  nohup "$WHISTLE" </dev/null >/dev/null 2>&1 &
-}
 
 case "${1:-}" in
-  start)
-    [[ -f "$PID_FILE" ]] || start_background
-    ;;
-  toggle)
-    start_background
-    ;;
-  stop)
-    [[ -f "$PID_FILE" ]] && "$WHISTLE"
+  start|stop|toggle)
+    exec "$WHISTLE" "$1"
     ;;
   *)
     echo "Usage: omarchy dictation whistle <start|stop|toggle>" >&2
