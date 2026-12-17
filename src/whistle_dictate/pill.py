@@ -139,6 +139,10 @@ def show_listening() -> None:
 def show_transcribing() -> None:
     _start_popup()
 
+def hide_pill() -> None:
+    _write_state("idle")
+    _stop_popup()
+
 
 def main() -> int:
     parser = argparse.ArgumentParser()
