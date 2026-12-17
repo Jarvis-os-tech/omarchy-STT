@@ -30,7 +30,7 @@ if [ ! -d "$VENV_DIR" ]; then
     python3 -m venv "$VENV_DIR"
 fi
 "$VENV_DIR/bin/pip" install --quiet --upgrade pip
-"$VENV_DIR/bin/pip" install --quiet cactus-compute[mic] sounddevice numpy scipy
+"$VENV_DIR/bin/pip" install --quiet cactus-compute[mic] sounddevice numpy scipy pygobject
 
 # 5. Pre-warm Whistle model download
 echo ""
@@ -79,6 +79,12 @@ for dep in wtype wl-copy notify-send python3; do
     echo "  [WARNING] $dep is missing (install via: sudo pacman -S wtype wl-clipboard libnotify)"
   fi
 done
+
+# 7b. Optional: notification daemon check
+if ! pgrep -x "mako\|dunst\|swaync" >/dev/null; then
+  echo "  [INFO] No notification daemon running. Install 'mako' for desktop notifications:"
+  echo "         sudo pacman -S mako"
+fi
 
 # 8. Setup Hyprland keybinding if missing
 HYPR_BINDINGS="$HOME/.config/hypr/bindings.lua"

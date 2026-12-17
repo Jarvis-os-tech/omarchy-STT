@@ -14,6 +14,7 @@ from pathlib import Path
 
 from .audio import Microphone
 from .config import Config, load_config, PID_FILE, STATE_FILE
+from .pill import show_listening, show_transcribing, hide_pill
 from .transcriber import LocalTranscriber
 from .typer import type_text
 
@@ -102,6 +103,7 @@ class DictationDaemon:
         await self.mic.start()
         self._running = True
         write_state("listening")
+        show_listening()
         notify("🎙️ Whistle", "Listening...")
         self._record_task = asyncio.create_task(self.record_loop())
 
@@ -109,6 +111,7 @@ class DictationDaemon:
         """Stop recording and transcribe."""
         self._running = False
         write_state("transcribing")
+        show_transcribing()
         notify("🎙️ Whistle", "Transcribing...")
         await self.mic.stop()
         if self._record_task:
@@ -153,6 +156,7 @@ class DictationDaemon:
         if text:
             type_text(text, self.config.type_threshold)
         write_state("idle")
+        hide_pill()
         notify("🎙️ Whistle", "Done")
         release_lock()
         if self._loop:
