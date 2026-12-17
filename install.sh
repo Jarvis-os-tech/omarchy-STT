@@ -20,7 +20,8 @@ cp -r "$SCRIPT_DIR/src" "$SCRIPT_DIR/bin" "$SHARE_DIR/"
 
 # 3. Create command-line binaries
 ln -sf "$SHARE_DIR/bin/whistle-dictate" "$BIN_DIR/whistle-dictate"
-chmod +x "$SHARE_DIR/bin/whistle-dictate"
+ln -sf "$SHARE_DIR/bin/omarchy-dictation-whistle" "$BIN_DIR/omarchy-dictation-whistle"
+chmod +x "$SHARE_DIR/bin/whistle-dictate" "$SHARE_DIR/bin/omarchy-dictation-whistle"
 
 # 4. Setup Python virtual environment with dependencies
 echo ""
@@ -56,6 +57,8 @@ print('Whistle model ready!')
 # 6. Update wrapper to use venv
 cat > "$SHARE_DIR/bin/whistle-dictate" << 'EOF'
 #!/usr/bin/env bash
+export LD_PRELOAD="/usr/lib/libgtk4-layer-shell.so${LD_PRELOAD:+:$LD_PRELOAD}"
+
 SOURCE="${BASH_SOURCE[0]}"
 while [ -h "$SOURCE" ]; do
   DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
@@ -86,7 +89,17 @@ if ! pgrep -x "mako\|dunst\|swaync" >/dev/null; then
   echo "         sudo pacman -S mako"
 fi
 
-# 8. Setup Hyprland keybinding if missing
+# 8. Make Whistle the Omarchy dictation backend and disable Superwhisper.
+if command -v omarchy-dictation-use >/dev/null 2>&1; then
+  omarchy-dictation-use whistle
+fi
+if command -v superwhisper >/dev/null 2>&1; then
+  superwhisper shortcuts set toggle none >/dev/null 2>&1 || true
+  superwhisper shortcuts set hold none >/dev/null 2>&1 || true
+  systemctl --user disable --now superwhisper.service >/dev/null 2>&1 || true
+fi
+
+# 9. Setup Hyprland keybinding if missing
 HYPR_BINDINGS="$HOME/.config/hypr/bindings.lua"
 if [ -f "$HYPR_BINDINGS" ]; then
   if ! grep -q "whistle-dictate" "$HYPR_BINDINGS"; then

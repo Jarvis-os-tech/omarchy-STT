@@ -1,129 +1,161 @@
-"""Optional GTK4 floating pill overlay for dictation status.
-
-Falls back gracefully if GTK Layer Shell is not available.
-"""
+"""Wayland overlay popup for listening and transcribing states."""
 
 from __future__ import annotations
+
+import argparse
+import os
+import signal
+import subprocess
+import sys
 
 try:
     import gi
 
+    gi.require_version("Gdk", "4.0")
     gi.require_version("Gtk", "4.0")
-    gi.require_version("GtkLayerShell", "0.1")
-    from gi.repository import Gtk, GtkLayerShell, Gdk
-
-    _GTK_AVAILABLE = True
+    gi.require_version("Gtk4LayerShell", "1.0")
+    from gi.repository import Gdk, GLib, Gtk, Gtk4LayerShell
 except (ImportError, ValueError):
-    _GTK_AVAILABLE = False
+    Gdk = GLib = Gtk = Gtk4LayerShell = None
+
+from .config import RUNTIME_DIR, STATE_FILE
+
+PILL_PID_FILE = RUNTIME_DIR / "pill.pid"
 
 
 class DictationPill:
-    """Floating pill window showing dictation state."""
+    """A small non-interactive overlay that follows the daemon state file."""
 
-    def __init__(self):
-        if not _GTK_AVAILABLE:
-            raise RuntimeError("GTK Layer Shell not available")
+    def __init__(self) -> None:
+        if Gtk is None:
+            raise RuntimeError("GTK4 is unavailable")
 
+        self.loop = GLib.MainLoop()
         self.window = Gtk.Window()
         self.window.set_decorated(False)
         self.window.set_resizable(False)
-        self.window.set_default_size(1, 1)
+        self.window.set_focusable(False)
 
-        # Layer shell setup
-        GtkLayerShell.init_for_window(self.window)
-        GtkLayerShell.set_layer(self.window, GtkLayerShell.Layer.OVERLAY)
-        GtkLayerShell.set_anchor(self.window, GtkLayerShell.Edge.TOP, True)
-        GtkLayerShell.set_anchor(self.window, GtkLayerShell.Edge.BOTTOM, False)
-        GtkLayerShell.set_anchor(self.window, GtkLayerShell.Edge.LEFT, False)
-        GtkLayerShell.set_anchor(self.window, GtkLayerShell.Edge.RIGHT, False)
-        GtkLayerShell.set_margin(self.window, GtkLayerShell.Edge.TOP, 60)
-        GtkLayerShell.set_exclusive_zone(self.window, 0)
-        GtkLayerShell.set_keyboard_mode(self.window, GtkLayerShell.KeyboardMode.NONE)
+        Gtk4LayerShell.init_for_window(self.window)
+        Gtk4LayerShell.set_namespace(self.window, "whistle-dictate")
+        Gtk4LayerShell.set_layer(self.window, Gtk4LayerShell.Layer.OVERLAY)
+        Gtk4LayerShell.set_anchor(self.window, Gtk4LayerShell.Edge.TOP, True)
+        Gtk4LayerShell.set_margin(self.window, Gtk4LayerShell.Edge.TOP, 56)
+        Gtk4LayerShell.set_keyboard_mode(self.window, Gtk4LayerShell.KeyboardMode.NONE)
+        Gtk4LayerShell.set_exclusive_zone(self.window, 0)
 
-        # CSS styling
-        css = b"""
-        .pill {
-            background-color: rgba(30, 30, 30, 0.95);
-            border-radius: 999px;
-            padding: 8px 16px;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-        }
-        .pill.listening {
-            background-color: rgba(220, 50, 50, 0.95);
-        }
-        .pill.transcribing {
-            background-color: rgba(255, 165, 0, 0.95);
-        }
-        .label {
-            color: white;
-            font-family: "Inter", "JetBrains Mono", monospace;
-            font-size: 13px;
-            font-weight: 500;
-        }
-        """
         provider = Gtk.CssProvider()
-        provider.load_from_data(css)
+        provider.load_from_data(
+            b"""
+            window { background: transparent; }
+            .pill {
+                color: #ffffff;
+                background: rgba(28, 28, 35, 0.96);
+                border-radius: 999px;
+                padding: 8px 18px;
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                font-family: Inter, sans-serif;
+                font-size: 14px;
+                font-weight: 600;
+            }
+            .listening { background: rgba(184, 54, 72, 0.97); }
+            .transcribing { background: rgba(188, 119, 32, 0.97); }
+            """
+        )
         Gtk.StyleContext.add_provider_for_display(
             Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         )
 
-        # Label
-        self.label = Gtk.Label(label="")
-        self.label.add_css_class("label")
-        self.window.add_css_class("pill")
+        self.label = Gtk.Label()
+        self.label.add_css_class("pill")
         self.window.set_child(self.label)
+        self._state = ""
 
-    def show_listening(self) -> None:
-        self.window.remove_css_class("transcribing")
-        self.window.add_css_class("listening")
-        self.label.set_text("󰍬 Listening...")
-        self.window.present()
+    def update(self) -> bool:
+        state = STATE_FILE.read_text().strip() if STATE_FILE.exists() else "idle"
+        if state != self._state:
+            self._state = state
+            self.label.remove_css_class("listening")
+            self.label.remove_css_class("transcribing")
+            if state == "listening":
+                self.label.set_text("󰍬  Listening…")
+                self.label.add_css_class("listening")
+                self.window.present()
+            elif state == "transcribing":
+                self.label.set_text("󱚟  Transcribing…")
+                self.label.add_css_class("transcribing")
+                self.window.present()
+            else:
+                self.loop.quit()
+                return False
+        return True
 
-    def show_transcribing(self) -> None:
-        self.window.remove_css_class("listening")
-        self.window.add_css_class("transcribing")
-        self.label.set_text("󱚟 Transcribing...")
-        self.window.present()
-
-    def hide(self) -> None:
-        self.window.set_visible(False)
-
-    def destroy(self) -> None:
-        self.window.destroy()
+    def run(self) -> None:
+        self.update()
+        if self._state == "idle":
+            return
+        GLib.timeout_add(50, self.update)
+        self.loop.run()
+        self.window.close()
 
 
-_pill_instance: DictationPill | None = None
+def _write_state(state: str) -> None:
+    RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+    STATE_FILE.write_text(state)
 
 
-def _get_pill() -> DictationPill | None:
-    global _pill_instance
-    if _pill_instance is None and _GTK_AVAILABLE:
+def _start_popup() -> None:
+    if PILL_PID_FILE.exists():
         try:
-            _pill_instance = DictationPill()
-        except Exception:
-            return None
-    return _pill_instance
+            os.kill(int(PILL_PID_FILE.read_text()), 0)
+            return
+        except (ProcessLookupError, ValueError):
+            PILL_PID_FILE.unlink(missing_ok=True)
+
+    process = subprocess.Popen(
+        [sys.executable, "-m", "whistle_dictate.pill", "--watch"],
+        start_new_session=True,
+        env=os.environ.copy(),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+    PILL_PID_FILE.write_text(str(process.pid))
+
+
+def _stop_popup() -> None:
+    if PILL_PID_FILE.exists():
+        try:
+            os.kill(int(PILL_PID_FILE.read_text()), signal.SIGTERM)
+        except (ProcessLookupError, ValueError):
+            pass
+        PILL_PID_FILE.unlink(missing_ok=True)
 
 
 def show_listening() -> None:
-    pill = _get_pill()
-    if pill:
-        pill.show_listening()
-    else:
-        # Fallback: notification handled by caller
-        pass
+    _start_popup()
 
 
 def show_transcribing() -> None:
-    pill = _get_pill()
-    if pill:
-        pill.show_transcribing()
-    else:
-        # Fallback: notification handled by caller
-        pass
+    _start_popup()
 
 
-def hide_pill() -> None:
-    global _pill_instance
-    if _pill_instance:
-        _pill_instance.hide()
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--watch", action="store_true")
+    args = parser.parse_args()
+    if not args.watch:
+        parser.error("--watch is required")
+    try:
+        Gtk.init()
+        DictationPill().run()
+    except Exception as exc:
+        print(f"whistle popup unavailable: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        PILL_PID_FILE.unlink(missing_ok=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

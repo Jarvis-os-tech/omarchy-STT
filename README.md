@@ -13,9 +13,11 @@ Powered by **Cactus Compute's Whistle** (16.9 MB CPU-only STT model) — runs en
   - Short text (< 150 chars): direct `wtype` keystrokes for native terminal/editor compatibility
   - Long text (≥ 150 chars): clipboard + `Ctrl+V` for instant paragraph insertion
 - **Keyword Biasing**: Pre-configured with developer terms (Hyprland, Quickshell, Omarchy, Wayland, GitHub, API, Python, TypeScript, etc.)
-- **Waybar/Quickshell Integration**: State file at `/tmp/whistle_state` (`listening`/`transcribing`/`idle`)
+- **Waybar/Quickshell Integration**: State file at `$XDG_RUNTIME_DIR/whistle-dictate/whistle_state` (`listening`/`transcribing`/`idle`)
 - **Safety Timeout**: Auto-stops after 30 seconds to prevent accidental long recordings
 - **Stale PID Handling**: Gracefully recovers from crashed/leftover processes
+- **Omarchy backend**: Installs `omarchy-dictation-whistle`, selects Whistle as the system dictation backend, and disables Superwhisper shortcuts/service.
+- **Floating popup**: Shows a Wayland overlay pill for `󰍬 Listening…` and `󱚟 Transcribing…`.
 
 ## Requirements
 

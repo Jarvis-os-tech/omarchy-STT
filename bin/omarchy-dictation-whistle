@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+
+# omarchy:summary=Record dictation using local Cactus Whistle
+# omarchy:args=<start|stop|toggle>
+
+case "${1:-}" in
+  start|toggle)
+    exec "$HOME/.local/bin/whistle-dictate"
+    ;;
+  stop)
+    if [[ -f "${XDG_RUNTIME_DIR:-/run/user/$UID}/whistle-dictate/whistle_dictate.pid" ]]; then
+      exec "$HOME/.local/bin/whistle-dictate"
+    fi
+    ;;
+  *)
+    echo "Usage: omarchy dictation whistle <start|stop|toggle>" >&2
+    exit 1
+    ;;
+esac
